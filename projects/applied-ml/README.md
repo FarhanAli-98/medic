@@ -26,6 +26,20 @@ Visit [http://127.0.0.1:8000](http://127.0.0.1:8000). On Windows PowerShell, act
 
 The optional variables in [.env.example](.env.example) set the local port, signing secret, face-gallery location, and fashion model file. The face gallery and any locally trained H&M artifact are private workspace files. Use the run and training commands from this directory so relative paths resolve here.
 
+## Evaluation results
+
+Forecasts are evaluated on later observations. The detector is evaluated on held-out road scenes. Each baseline uses the same holdout as its model.
+
+| Workflow | Evaluation set | Outcome | Evidence |
+| --- | --- | --- | --- |
+| Cereal yield forecast | 144 country-years, 2019–2024 | Mean absolute error of 235 kg/ha versus 284 kg/ha for carrying forward the previous year's yield | [World Bank data and fitted model](docs/agriculture.md) |
+| Hourly energy forecast | 624 UCI holdout hours | Mean absolute error of 181 Wh versus 188 Wh for repeating the last reading | [Meter dataset and fitted model](docs/energy.md) |
+| Traffic sign detector | 140 German Traffic Sign Detection Benchmark scenes | 41.4% precision and 30.1% recall at a box overlap threshold of 0.5 | [Detector and test metrics](docs/traffic.md) |
+| Local face gallery | Functional checks of enrollment, matching, rejection, and deletion | Verification covers app behavior. Recognition accuracy across a wider population remains unmeasured. | [Enrollment and matching method](docs/face.md) |
+| Fashion recommender | 144 eligible shoppers in the UCI retail holdout | Recall@12 of 43.4% versus 46.8% for the popularity baseline | [Public data and H&M training adapter](docs/fashion.md) |
+
+Each guide links to the individual result files or test procedure, where you can check the measurements and their limits.
+
 ## How it fits together
 
 ```mermaid

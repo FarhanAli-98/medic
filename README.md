@@ -18,7 +18,7 @@ Five runnable projects with model artifacts, reproducible evaluation, and a shar
 | Facial recognition with supervised learning | [Opt-in local face gallery](projects/applied-ml/docs/face.md) |
 | H&M personalized fashion recommendations | [Recommender and H&M adapter](projects/applied-ml/docs/fashion.md) |
 
-[Run the five projects](projects/applied-ml/#run-locally)
+[Run the five projects](projects/applied-ml/#run-locally) · [Compare model results and baselines](projects/applied-ml/#evaluation-results)
 
 ## Published mobile apps
 
