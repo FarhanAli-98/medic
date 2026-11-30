@@ -4,7 +4,7 @@
 
 The product handles investment opportunities, digital wallets, transactions, and portfolio activity. I led architecture and development for the mobile app, integrated PayFort and custodian bank APIs, and helped improve the reliability of transaction and portfolio workflows. I maintained the release pipeline with GitHub Actions and Shorebird and worked with engineering and compliance teams in the UAE and UK.
 
-**Portfolio walkthrough.** Crescent Ledger models a wallet with exact minor-unit amounts. The verification suite checks whether allocations and activity reconcile to the available balance. Transaction Review Lab explores review queues on generated wallet activity. [Crescent Ledger](../projects/investment-wallet/) · [Transaction Review Lab](../projects/transaction-review/) · [Released app](https://apps.apple.com/us/app/id1664435903)
+**Portfolio walkthrough.** The Sukuk Capital project shows the investment and funding journey and the mobile release workflow. Transaction Review Lab explores review queues on generated wallet activity. [Sukuk Capital workflows](https://farhanali-98.github.io/portfolio/?project=sukuk-capital#mobile) · [Transaction Review Lab](../projects/transaction-review/) · [Released app](https://apps.apple.com/us/app/id1664435903)
 
 ## Kynami | Recurring donations and scheduled processing
 

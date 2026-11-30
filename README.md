@@ -54,7 +54,6 @@ Each project has setup instructions, sample data, and verification steps.
 | --- | --- | --- |
 | [**Visual Inspection for Returns**](projects/visual-inspection/) | Python, Flask, SQLite, optional OpenAI vision | Inspect the sample parcel, upload photos, and record a reviewer decision. |
 | [**Grant Desk**](projects/grant-cms/) | Node.js, JavaScript, HTML/CSS | Import a legacy grant, review a draft, publish it, and follow the old URL to the new page. |
-| [**Crescent Ledger**](projects/investment-wallet/) | Flutter, Dart | Record test deposits and allocations, then reconcile the ledger against account activity. |
 | [**Giving Ops**](projects/giving-ops/) | TypeScript, Node.js, SQLite | Run recurring donation jobs, simulate a gateway failure, and rerun the scheduler without a duplicate charge. |
 | [**Dispatch Desk**](projects/dispatch-ops/) | Python, SQLite, HTML/CSS | Assign a delivery, record the pickup, and confirm delivery with a recipient code. |
 | [**Transaction Review Lab**](projects/transaction-review/) | Python, NumPy, scikit-learn | Train a review model, evaluate it on a later data window, and inspect one score's feature contributions. |
