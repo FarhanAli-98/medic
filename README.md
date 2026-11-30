@@ -28,6 +28,7 @@ Five runnable projects with model artifacts, reproducible evaluation, and a shar
 | **Entertainment · Discover More** | Dining, shopping, and travel discounts. | [App Store](https://apps.apple.com/au/app/entertainment-discover-more/id840550967) · [Google Play](https://play.google.com/store/apps/details?id=com.entertainmentbook.aus) |
 | **Quit Must** | On-device content filtering, listed as Quit Adult Content. | [Google Play](https://play.google.com/store/apps/details?id=com.geeklone.quitmust) |
 | **Bespokely** | Business discovery and customer engagement. | [Company app on Google Play](https://play.google.com/store/apps/details?id=com.bespokely.app) |
+| **Letterbird** | Pen-pal letters and postcards with delayed delivery, published by Slow Things. | [Website](https://letterbird.app/) · [App Store](https://apps.apple.com/us/app/letterbird-pen-pal-letters/id1636700830) · [Google Play](https://play.google.com/store/apps/details?id=com.letterbird.prod) |
 
 <p>
 <a href="mobile-apps/README.md#sukuk-capital"><img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/ac/6d/6f/ac6d6f81-7aa8-9993-d735-159bcb97bd3c/3241dd0b-3cb3-4c54-a690-79b157d5b7b8_5_5_5.png/392x696bb.png" width="23%" alt="Sukuk Capital investment opportunities"></a>
