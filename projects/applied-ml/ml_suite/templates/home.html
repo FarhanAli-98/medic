@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="intro">
+  <h1>Five ways to put data to work.</h1>
+  <p>Try a forecast, detect signs in an image, train a private face gallery, or build a personal fashion feed.</p>
+</div>
+<div class="catalog">
+{% for id, (title, description) in pages.items() %}
+  <article class="card card-{{ id }}">
+    <img src="{{ url_for('static', filename=id + '-cover.webp') }}" alt="" loading="lazy">
+    <h2><a href="{{ url_for('forecast', kind=id) if id in ['crop','energy'] else url_for(id) }}">{{ title }}</a></h2>
+    <p>{{ description }}</p>
+  </article>
+{% endfor %}
+</div>
+{% endblock %}

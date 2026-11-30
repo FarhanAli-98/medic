@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="split visual-left">
+<section class="panel">
+  <h2>Road scene</h2>
+  {% if photo %}<img class="wide" src="data:image/jpeg;base64,{{ photo }}" alt="Road image with model-detected traffic signs outlined">
+  {% else %}<img class="wide" src="{{ url_for('static', filename='traffic-sample.webp') }}" alt="Example roadway from the German Traffic Sign Detection Benchmark">{% endif %}
+  <form class="inline" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="image">Upload a road image</label><input id="image" type="file" name="image" accept="image/jpeg,image/png,image/webp">
+    <button>Detect signs</button><button class="secondary" name="sample" value="yes">Run the sample</button>
+  </form>
+</section>
+<section class="panel">
+  <h2>Detections</h2>
+  {% if hits is not none %}
+    {% if hits %}<ul class="entries">{% for hit in hits %}<li>{{ hit.label }} <span>{{ "%.0f"|format(hit.score*100) }}%</span></li>{% endfor %}</ul>
+    {% else %}<p role="status">The model did not find a sign above its confidence threshold.</p>{% endif %}
+  {% else %}<p>Run the sample or upload a road image to see positions, families, and confidence scores.</p>{% endif %}
+  <dl class="stats">
+    <div><dt>Holdout precision</dt><dd>{{ "%.0f"|format(trained.test.precision*100) }}%</dd></div>
+    <div><dt>Holdout recall</dt><dd>{{ "%.0f"|format(trained.test.recall*100) }}%</dd></div>
+  </dl>
+  <p class="note">Benchmarked on German road scenes at 0.5 intersection over union. The demo is intended for image analysis and research.</p>
+</section>
+</div>
+{% endblock %}

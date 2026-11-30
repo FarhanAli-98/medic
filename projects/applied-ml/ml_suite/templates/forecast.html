@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block main %}
+{% set unit = "kg/ha" if page=="crop" else "Wh" %}
+<div class="split">
+  <section class="panel">
+    <h2>Forecast inputs</h2>
+    <form class="inline" method="get">
+      <label for="sample">Historical example</label>
+      <select name="sample" id="sample">
+        {% for key in cases %}<option {% if cases[key]==example %}selected{% endif %}>{{ key }}</option>{% endfor %}
+      </select>
+      <button class="secondary">Load</button>
+    </form>
+    <form method="post" action="{{ url_for('forecast', kind=page, sample=request.args.get('sample')) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="fields">
+      {% for field in trained.features %}
+        <label>{{ field }}<input type="number" name="value-{{ loop.index0 }}" value="{{ values[loop.index0] }}" step="any" required></label>
+      {% endfor %}
+      </div>
+      <button>Run forecast</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Model output</h2>
+    {% if result %}
+    <div class="result" role="status"><strong>{{ "{:,.0f}".format(result.prediction) }} {{ unit }}</strong>
+      <p>Estimated interval {{ "{:,.0f}".format(result.lower) }}–{{ "{:,.0f}".format(result.upper) }} {{ unit }}</p>
+    </div>
+    {% else %}<p>Run the forecast to see the estimate and an interval calibrated on earlier data.</p>{% endif %}
+    <img class="wide" src="{{ url_for('static', filename=page+'-cover.webp') }}" alt="Actual and predicted values from the chronological holdout">
+    <dl class="stats">
+      <div><dt>Holdout MAE</dt><dd>{{ "{:,.0f}".format(trained.metrics.mae) }} {{ unit }}</dd></div>
+      <div><dt>Previous value MAE</dt><dd>{{ "{:,.0f}".format(trained.metrics.persistence_mae) }} {{ unit }}</dd></div>
+      <div><dt>Interval coverage</dt><dd>{{ "%.0f"|format(trained.metrics.interval_coverage*100) }}%</dd></div>
+    </dl>
+    <p class="note">{% if page=="crop" %}World Bank cereal yield for 24 countries. This is a national forecast and combines cereal crops.{% else %}UCI readings from one monitored home. The forecast covers appliance energy at that site.{% endif %}</p>
+  </section>
+</div>
+{% endblock %}

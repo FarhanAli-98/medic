@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ pages[page][0] if page else 'Applied ML' }} | Farhan Ali</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='lab.css') }}">
+<body class="{{ page or 'index' }}">
+<a class="skip" href="#main">Skip to main content</a>
+<header><nav aria-label="Demos">
+  <a class="brand" href="{{ url_for('index') }}">Applied ML</a>
+  <a href="{{ url_for('forecast', kind='crop') }}" {% if page=='crop' %}aria-current="page"{% endif %}>Agriculture</a>
+  <a href="{{ url_for('forecast', kind='energy') }}" {% if page=='energy' %}aria-current="page"{% endif %}>Energy</a>
+  <a href="{{ url_for('traffic') }}" {% if page=='traffic' %}aria-current="page"{% endif %}>Traffic</a>
+  <a href="{{ url_for('face') }}" {% if page=='face' %}aria-current="page"{% endif %}>Faces</a>
+  <a href="{{ url_for('fashion') }}" {% if page=='fashion' %}aria-current="page"{% endif %}>Fashion</a>
+</nav></header>
+<main id="main">
+  {% if page %}<div class="intro"><h1>{{ pages[page][0] }}</h1><p>{{ pages[page][1] }}</p></div>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% block main %}{% endblock %}
+</main>
+<footer>Farhan Ali <span>Applied ML</span></footer>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block main %}
+<p class="note">Model data: {{ trained.source }}</p>
+<div class="split">
+<section class="panel">
+  <h2>Choose products</h2>
+  <form class="inline" method="get"><label for="fashion-search">Filter the catalog</label><input id="fashion-search" name="q" value="{{ query }}"><button class="secondary">Search</button></form>
+  <form method="post" action="{{ url_for('fashion', q=query) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset><legend>Pick up to 12 items</legend>
+      {% for id in choices %}<label class="check"><input type="checkbox" name="items" value="{{ id }}" {% if id in picked %}checked{% endif %}>{{ trained["items"][id] }}</label>
+      {% else %}<p>No products matched that search.</p>{% endfor %}
+    </fieldset>
+    <button>Rank recommendations</button>
+  </form>
+</section>
+<section class="panel">
+  <h2>{{ 'For your selections' if picked else 'Popular in this catalog' }}</h2>
+  {% if picked %}<p>Ranked using patterns from purchases, with popularity used when there’s too little evidence.</p>{% endif %}
+  <ol class="recommendations">{% for item in result %}<li><strong>{{ item.name }}</strong><small>{{ 'Often associated with ' + item.reason if item.reason else 'Popular among shoppers' }}</small></li>{% endfor %}</ol>
+  {% if trained.metrics.recall_at_12 is not none %}<p class="note">Holdout recall@12 was {{ "%.1f"|format(trained.metrics.recall_at_12*100) }}% across {{ trained.metrics.evaluated_users }} eligible shoppers.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

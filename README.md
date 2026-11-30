@@ -4,7 +4,21 @@ I build mobile apps, web tools, and backend services. My commercial work spans m
 
 [Live portfolio](https://farhanali-98.github.io/portfolio/) · [Email](mailto:farhanalidev1@gmail.com) · [LinkedIn](https://www.linkedin.com/in/farhan-ali-64a254209/)
 
-[Mobile apps](#published-mobile-apps) · [Live projects](#live-projects) · [Runnable projects](#runnable-projects) · [Production work](#selected-production-work) · [Interface concepts](#interface-concepts) · [AI systems](#ai-systems) · [Machine learning](#machine-learning) · [Data science](#data-science)
+[Applied machine learning](#applied-machine-learning) · [Mobile apps](#published-mobile-apps) · [Live projects](#live-projects) · [Runnable projects](#runnable-projects) · [Production work](#selected-production-work) · [Interface concepts](#interface-concepts) · [AI systems](#ai-systems) · [Machine learning](#machine-learning) · [Data science](#data-science)
+
+## Applied machine learning
+
+Five runnable projects with model artifacts, reproducible evaluation, and a shared local interface.
+
+| Project | Guide |
+| --- | --- |
+| Predictive modeling for agriculture | [Cereal yield forecasting](projects/applied-ml/docs/agriculture.md) |
+| Energy consumption prediction | [Next-hour appliance forecast](projects/applied-ml/docs/energy.md) |
+| Deep-learning traffic sign detection | [Road-image detector](projects/applied-ml/docs/traffic.md) |
+| Facial recognition with supervised learning | [Opt-in local face gallery](projects/applied-ml/docs/face.md) |
+| H&M personalized fashion recommendations | [Recommender and H&M adapter](projects/applied-ml/docs/fashion.md) |
+
+[Run the five projects](projects/applied-ml/#run-locally)
 
 ## Published mobile apps
 
@@ -45,7 +59,7 @@ Each project has setup instructions, sample data, and verification steps.
 | [**Transaction Review Lab**](projects/transaction-review/) | Python, NumPy, scikit-learn | Train a review model, evaluate it on a later data window, and inspect one score's feature contributions. |
 | [**Harborline Help Desk**](projects/support-assistant/) | Python, BM25, extractive question answering | Ask a product question, check the cited documentation, and see how the assistant handles an unsupported question. |
 
-The runnable projects are portfolio implementations with fictional data. The production case studies describe my contributions to the original products.
+The prototypes in this section use fictional sample data. The production case studies describe my contributions to the original products.
 
 ## Project previews
 

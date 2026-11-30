@@ -1,0 +1,16 @@
+{
+  "threshold": 0.45,
+  "train_scenes": 640,
+  "validation_scenes": 120,
+  "test_scenes": 140,
+  "iou": 0.5,
+  "test": {
+    "precision": 0.41353383458646614,
+    "recall": 0.3005464480874317,
+    "f1": 0.3481012658227848,
+    "ground_truth_boxes": 183,
+    "correct_boxes": 55,
+    "false_boxes": 78
+  },
+  "epochs": 34
+}

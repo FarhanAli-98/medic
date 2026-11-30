@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block main %}
+<p class="note">Use photos of adults who consent to this demo. Photos are processed locally. The gallery keeps a display name and a face embedding until you delete the profile.</p>
+<div class="split">
+  <section class="panel">
+    <h2>Enroll a participant</h2>
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Display name <input name="label" required maxlength="48"></label>
+      <label>Two to six photos <input type="file" name="portraits" accept="image/jpeg,image/png,image/webp" multiple required></label>
+      <label class="check"><input type="checkbox" name="permission" value="yes" required> The participant agreed to enroll.</label>
+      <button name="action" value="enroll">Train profile</button>
+    </form>
+    <h3>Local gallery</h3>
+    {% if people %}<ul class="entries">{% for label, samples in people %}
+      <li><span><strong>{{ label }}</strong> ({{ samples }} photos)</span><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="label" value="{{ label }}"><button class="secondary" name="action" value="remove" aria-label="Delete {{ label }}">Delete</button></form></li>
+    {% endfor %}</ul>{% else %}<p>No participants enrolled.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>Check a new photo</h2>
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Photo <input type="file" name="probe" accept="image/jpeg,image/png,image/webp" required></label>
+      <label class="check"><input type="checkbox" name="permission" value="yes" required> The participant agreed to this check.</label>
+      <button name="action" value="match">Compare with gallery</button>
+    </form>
+    {% if result %}<div class="result" role="status"><strong>{{ result.label or 'No match' }}</strong><p>{{ result.reason }}{% if result.score is not none %} Cosine similarity {{ "%.2f"|format(result.score) }}.{% endif %}</p></div>{% endif %}
+    <p class="note">This workflow is an enrollment and matching experiment. Use it with a small local gallery.</p>
+  </section>
+</div>
+{% endblock %}
