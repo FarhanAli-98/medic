@@ -63,7 +63,7 @@ class _WalletActionDialogState extends State<WalletActionDialog> {
     final colors = Theme.of(context).colorScheme;
 
     return AlertDialog(
-      title: Text(widget.isAllocation ? 'Allocate funds' : 'Add demo funds'),
+      title: Text(widget.isAllocation ? 'Allocate funds' : 'Add test funds'),
       scrollable: true,
       content: SizedBox(
         width: 360,

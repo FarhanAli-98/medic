@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='lab.css') }}">
 <body class="{{ page or 'index' }}">
 <a class="skip" href="#main">Skip to main content</a>
-<header><nav aria-label="Demos">
+<header><nav aria-label="Projects">
   <a class="brand" href="{{ url_for('index') }}">Applied ML</a>
   <a href="{{ url_for('forecast', kind='crop') }}" {% if page=='crop' %}aria-current="page"{% endif %}>Agriculture</a>
   <a href="{{ url_for('forecast', kind='energy') }}" {% if page=='energy' %}aria-current="page"{% endif %}>Energy</a>

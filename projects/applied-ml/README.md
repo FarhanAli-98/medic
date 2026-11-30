@@ -1,6 +1,6 @@
 # Applied ML projects
 
-Five working machine-learning applications by Farhan Ali. Each project includes the input data or its source, a training or enrollment workflow, and a way to try the model. The five demos run from one local web server.
+Five working machine-learning applications by Farhan Ali. Each project includes the input data or its source, a training or enrollment workflow, and a way to try the model. The five applications run from one local web server.
 
 | Project | What to try | Code and evidence |
 | --- | --- | --- |

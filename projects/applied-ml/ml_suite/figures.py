@@ -78,7 +78,7 @@ def fashion_figure():
     picks = rank(data, [item], limit=3)
     hue = "#ffb79e"
     fig = figure("#2c1b25")
-    title(fig, "UCI ONLINE RETAIL  /  PUBLIC DEMO", "A feed shaped by purchases",
+    title(fig, "UCI ONLINE RETAIL  /  MODEL OUTPUT", "A feed shaped by purchases",
           "One catalog choice, three recommendations learned from purchase history.", hue)
     fig.text(.066, .592, "Selected item", color=hue, fontsize=14)
     fig.text(.066, .535, data["items"][item], fontsize=20, fontweight="bold")

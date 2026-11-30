@@ -12,7 +12,7 @@ I wanted a forecast that could be rerun with public data and checked against a s
 
 ## Run and reproduce
 
-Open `/forecast/crop` on the local server, load a historical example, then change the inputs and run it. The form expects the last three annual yields, five-year average, and five-year change in kg/ha.
+Open `/forecast/crop` on the local server, load a historical case, then change the inputs and run the forecast. The form expects the last three annual yields, five-year average, and five-year change in kg/ha.
 
 ```sh
 python -m ml_suite.forecast crop

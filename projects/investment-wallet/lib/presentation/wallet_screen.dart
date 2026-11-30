@@ -32,7 +32,7 @@ class WalletScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            allocation ? 'Demo allocation recorded.' : 'Demo funds added.',
+            allocation ? 'Allocation recorded in the test ledger.' : 'Test funds added.',
           ),
         ),
       );
@@ -114,7 +114,7 @@ class WalletScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
                       const Text(
-                        'Fictional holdings and simulated funds. Changes last for this session.',
+                        'Test balances and holdings are stored for this session.',
                         style: TextStyle(color: _olive),
                       ),
                     ],
@@ -161,7 +161,7 @@ class _BrandHeader extends StatelessWidget {
             ),
           ],
         ),
-        const Text('Portfolio demo', style: TextStyle(color: _olive)),
+        const Text('Investment wallet', style: TextStyle(color: _olive)),
       ],
     );
   }
@@ -240,7 +240,7 @@ class _BalanceCard extends StatelessWidget {
                   foregroundColor: _ink,
                 ),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Add demo funds'),
+                label: const Text('Add test funds'),
               ),
               OutlinedButton.icon(
                 key: const Key('allocate-funds'),

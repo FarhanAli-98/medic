@@ -2,7 +2,7 @@
 
 Choose a few items and the recommender builds a personal list from purchase patterns. A recommendation can name the selection that contributed most to its rank. Visitors can run the app with the supplied, licensed retail model. The same training pipeline accepts the original H&M challenge files locally.
 
-![Example recommendations from the public UCI model](../ml_suite/static/fashion-cover.webp)
+![Ranked recommendations from the UCI-trained model](../ml_suite/static/fashion-cover.webp)
 
 ## Data and flow
 
@@ -25,4 +25,4 @@ To serve the locally trained H&M model, set `FASHION_MODEL=private/hm-fashion.js
 
 ## Results and limits
 
-The UCI run learned from 5,527 pre-cutoff purchase records and served 145 eligible catalog items. Recall@12 was **43.4%** across 144 eligible holdout shoppers. Popularity scored **46.8%** on the same shoppers. This split favors popularity over the simple affinity model, so the demo exposes both. Larger datasets and a stronger hybrid ranker are candidates for a follow-up evaluation. See the [training and ranking code](../ml_suite/fashion.py) and [public model](../models/fashion.json).
+The UCI run learned from 5,527 pre-cutoff purchase records and served 145 eligible catalog items. Recall@12 was **43.4%** across 144 eligible holdout shoppers. Popularity scored **46.8%** on the same shoppers. This split favors popularity over the simple affinity model, so the application exposes both. Larger datasets and a stronger hybrid ranker are candidates for a follow-up evaluation. See the [training and ranking code](../ml_suite/fashion.py) and [public model](../models/fashion.json).

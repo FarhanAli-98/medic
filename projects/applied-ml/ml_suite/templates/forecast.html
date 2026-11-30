@@ -5,7 +5,7 @@
   <section class="panel">
     <h2>Forecast inputs</h2>
     <form class="inline" method="get">
-      <label for="sample">Historical example</label>
+      <label for="sample">Historical case</label>
       <select name="sample" id="sample">
         {% for key in cases %}<option {% if cases[key]==example %}selected{% endif %}>{{ key }}</option>{% endfor %}
       </select>

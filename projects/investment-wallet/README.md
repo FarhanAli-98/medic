@@ -1,6 +1,6 @@
 # Crescent Ledger
 
-Crescent Ledger is a fictional Flutter investment wallet. It models available cash, three simulated sukuk holdings, and a dated activity history. You can add demo cash and allocate it to a holding to see the balance, holding size, and history update together. It uses an in-memory ledger that resets when the app restarts.
+Crescent Ledger is a Flutter investment wallet with a local ledger for cash, sukuk holdings, and account activity. Record a test deposit and allocate the balance to see the ledger and transaction history update together. The in-memory ledger resets when the app restarts.
 
 ## Run
 
@@ -26,8 +26,8 @@ Tests cover exact fils, amount limits, invalid and insufficient-funds protection
 ## Code layout
 
 - `lib/domain/` contains immutable money, positions, transactions, and wallet operations. Values stay in integer fils. Only the displayed portfolio percentages use floating-point math.
-- `lib/data/` seeds fictional holdings and a transaction history that reconciles to the starting balance.
+- `lib/data/` provides test holdings and a transaction history that reconciles to the starting balance.
 - `lib/application/` coordinates validated state changes and notifies the presentation.
-- `lib/presentation/` provides responsive balance and history views, accessible field and button labels, and demo transaction dialogs.
+- `lib/presentation/` provides responsive balance and history views, accessible field and button labels, and transaction dialogs.
 
-The app is a standalone portfolio demonstration. All holdings, values, and transactions are synthetic.
+All balances, holdings, and transactions in the local ledger are test records.
