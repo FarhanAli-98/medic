@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ pages[page][0] if page else 'Applied ML' }} | Farhan Ali</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='lab.css') }}">
+<body class="{{ page or 'index' }}">
+<a class="skip" href="#main">Skip to main content</a>
+<header><nav aria-label="Project navigation">
+  <a class="brand" href="{{ url_for('index') }}">Cereal yield forecasting</a>
+</nav></header>
+<main id="main">
+  {% if page %}<div class="intro"><h1>{{ pages[page][0] }}</h1><p>{{ pages[page][1] }}</p></div>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% block main %}{% endblock %}
+</main>
+<footer>Farhan Ali <span>Applied ML</span></footer>
+</body>
+</html>
