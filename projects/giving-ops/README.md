@@ -10,7 +10,27 @@ Use Node.js 24 or later. The runtime uses Node’s HTTP server, TypeScript suppo
 npm start
 ```
 
-Open `http://127.0.0.1:4317`. The server binds to loopback. `GIVING_PORT` overrides the port and `GIVING_DB` overrides the SQLite path. The default `giving.sqlite` file preserves state between launches.
+Open `http://127.0.0.1:4317`. The server binds to loopback unless `GIVING_HOST` names another address. `GIVING_PORT` overrides the port and `GIVING_DB` overrides the SQLite path. The default `giving.sqlite` file preserves state between launches.
+
+## Run with Docker
+
+```sh
+docker build -t giving-ops .
+docker run -p 4317:4317 -v giving-data:/data giving-ops
+```
+
+The container runs as the image's unprivileged `node` user and keeps the SQLite database in the `/data` volume. `docker stop` lets open requests finish, closes the database, and exits cleanly.
+
+## Production settings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_ENV` | `development`, `production` in the image | `production` sends HSTS |
+| `GIVING_HOST` | `127.0.0.1`, `0.0.0.0` in the image | Listen address |
+| `GIVING_PORT` | `4317` | Listen port |
+| `GIVING_DB` | `giving.sqlite`, `/data/giving.sqlite` in the image | SQLite database. A missing parent folder is created on start. |
+
+`GET /healthz` returns `{"status":"ok"}` for container and load balancer checks. Every response carries security headers, and an unexpected error returns a generic JSON message while the details go to the server log. The demo has no sessions or secrets. State-changing requests need the `X-Giving-Demo` header, which a cross-site form cannot send. Anyone who can reach the dashboard can still reset it or run the scheduler, so put a public deployment behind an authenticating proxy.
 
 ## Walk through the demo
 
@@ -29,7 +49,7 @@ npm ci
 npm run check
 ```
 
-The test suite exercises month-end dates, repeated and overlapping HTTP requests, temporary declines, idempotent replacement of an expired demo method, and restart recovery after the simulated gateway records a charge but before the ledger settles it. The HTTP test starts an isolated loopback server with an in-memory database.
+The test suite exercises month-end dates, repeated and overlapping HTTP requests, temporary declines, idempotent replacement of an expired demo method, and restart recovery after the simulated gateway records a charge but before the ledger settles it. The HTTP test starts an isolated loopback server with an in-memory database. Another test starts the server process from its environment settings and checks the health endpoint, security headers, and SIGTERM shutdown.
 
 ## Processing model
 
