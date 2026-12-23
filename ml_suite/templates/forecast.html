@@ -28,6 +28,7 @@
       <p>Estimated interval {{ "{:,.0f}".format(result.lower) }}–{{ "{:,.0f}".format(result.upper) }} {{ unit }}</p>
     </div>
     {% else %}<p>Run the forecast to see the estimate and an interval calibrated on earlier data.</p>{% endif %}
+    <p class="note">Observed yield for {{ example.label }} in {{ example.time }}: {{ "{:,.0f}".format(example.observed) }} {{ unit }}. The model output reflects the inputs above, which may have changed since you loaded the case.</p>
     <img class="wide" src="{{ url_for('static', filename=page+'-cover.webp') }}" alt="Actual and predicted values from the chronological holdout">
     <dl class="stats">
       <div><dt>Holdout MAE</dt><dd>{{ "{:,.0f}".format(trained.metrics.mae) }} {{ unit }}</dd></div>

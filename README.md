@@ -25,6 +25,27 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The bundled model runs loca
 
 In VS Code, use **File → Open Folder** to open the project folder. Choose `.venv` with **Python: Select Interpreter**, then use **Run and Debug → Agriculture forecast**. On macOS, `open -a "Visual Studio Code" .` also opens the current directory if the `code` command is unavailable.
 
+## Run in production
+
+The development server above is for local use only. In production, set `APP_ENV=production` and a fixed `APP_SECRET_KEY`. Every worker must share the same key, or form submissions fail with "Form expired". The app refuses to start without one. Serve the app over HTTPS: production mode sets secure cookies and HSTS.
+
+```sh
+export APP_ENV=production
+export APP_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+gunicorn --config gunicorn.conf.py ml_suite.wsgi:app
+```
+
+Or with Docker:
+
+```sh
+docker build -t crop-forecast .
+docker run -p 8000:8000 -e APP_SECRET_KEY=... crop-forecast
+```
+
+Behind a reverse proxy or load balancer, set `APP_TRUSTED_PROXIES=1` so redirects and client addresses use the forwarded headers. `GET /healthz` returns `{"status": "ok"}` for load balancer and container health checks. Worker count is set with `WEB_CONCURRENCY` (default 2). All settings are listed in [.env.example](.env.example).
+
+The app checks `models/crop.json` at startup and refuses to start if it is malformed. Retraining with `python -m ml_suite.forecast` writes the new model atomically. Restart the server to load it.
+
 ## Verify and reproduce
 
 ```sh

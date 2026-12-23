@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+.vscode
+agriculture-yield-forecasting
+tests
+docs

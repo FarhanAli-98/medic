@@ -1,6 +1,8 @@
 """Train, serialize and evaluate the crop forecasting model."""
 import argparse
 import json
+import os
+import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -19,7 +21,10 @@ CROP_FEATURES = ["Last year (kg/ha)", "Two years ago (kg/ha)", "Three years ago 
 
 
 def make_features(values):
-    base = np.asarray(values, dtype=float)
+    try:
+        base = np.asarray(values, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError("Enter a number in every field.") from None
     if base.shape[-1] != len(CROP_FEATURES):
         raise ValueError("Enter a value for every field.")
     if not np.isfinite(base).all() or abs(base).max() > 100_000:
@@ -36,12 +41,49 @@ def estimate(model, values):
     return {"prediction": result, "lower": max(0, result + low), "upper": max(0, result + high)}
 
 
+def validate_model(model):
+    """Reject a model artifact the app cannot serve, with a message naming the problem."""
+    try:
+        features, coefficients = model["features"], model["coefficients"]
+        if len(features) != len(CROP_FEATURES) or len(coefficients) != len(CROP_FEATURES) + 1:
+            raise ValueError("feature and coefficient counts do not match")
+        values = [*coefficients, model["intercept"], *model["residual_quantiles"]]
+        if len(model["residual_quantiles"]) != 2 or not np.isfinite(np.asarray(values, dtype=float)).all():
+            raise ValueError("coefficients, intercept and interval must be finite numbers")
+        if model["residual_quantiles"][0] > model["residual_quantiles"][1]:
+            raise ValueError("interval bounds are reversed")
+        for key in ("mae", "persistence_mae", "interval_coverage"):
+            float(model["metrics"][key])
+        if not model["examples"]:
+            raise ValueError("no historical examples")
+        for case in model["examples"]:
+            if len(case["inputs"]) != len(CROP_FEATURES):
+                raise ValueError(f"example {case['label']} {case['time']} has the wrong number of inputs")
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Model artifact is missing or has a malformed field: {exc}") from None
+    except ValueError as exc:
+        raise ValueError(f"Model artifact is invalid: {exc}") from None
+    return model
+
+
+def parse_world_bank(document):
+    """Return the data rows of a World Bank API response, or raise on an error or partial response."""
+    if not isinstance(document, list) or len(document) != 2 or not isinstance(document[1], list):
+        detail = document[0].get("message") if isinstance(document, list) and document and isinstance(document[0], dict) else None
+        raise ValueError(f"Unexpected World Bank response: {detail or 'expected [metadata, rows]'}")
+    meta, rows = document
+    if int(meta.get("pages", 1)) > 1:
+        raise ValueError("World Bank response spans several pages; raise per_page so one page holds every row.")
+    return rows
+
+
 def crop_data(path):
     if path:
-        _, payload = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
     else:
         with urlopen(WORLD_BANK, timeout=30) as response:
-            _, payload = json.load(response)
+            document = json.load(response)
+    payload = parse_world_bank(document)
     groups = {}
     for row in payload:
         if row["value"] is None or row["countryiso3code"] not in COUNTRIES:
@@ -67,6 +109,9 @@ def fit(input_path, output=MODELS):
     features = make_features(raw)
     time = np.asarray([row[0] for row in samples])
     train, validation, test = time < 2014, (time >= 2014) & (time < 2019), time >= 2019
+    for key, mask in (("train", train), ("calibration", validation), ("test", test)):
+        if not mask.any():
+            raise ValueError(f"No complete five-year windows fall in the {key} period.")
     names = CROP_FEATURES
     scaler = StandardScaler().fit(features[train])
     estimator = Ridge(alpha=5.0)
@@ -96,9 +141,15 @@ def fit(input_path, output=MODELS):
         when, name, observed, inputs = samples[i]
         model["examples"].append({"time": when, "label": name, "observed": observed, "inputs": inputs,
                                   **estimate(model, inputs)})
+    validate_model(model)
+    output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    (output / "crop.json").write_text(json.dumps(model, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    # Write to a temporary file first so a running server never reads a half-written model.
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=output, suffix=".tmp", delete=False) as file:
+        file.write(json.dumps(model, indent=2, allow_nan=False) + "\n")
+    os.replace(file.name, output / "crop.json")
     print("crop", labels[:4], model["metrics"], split)
+    return model
 
 
 if __name__ == "__main__":
@@ -106,4 +157,7 @@ if __name__ == "__main__":
     parser.add_argument("--input", type=Path)
     parser.add_argument("--output", type=Path, default=MODELS)
     args = parser.parse_args()
-    fit(args.input, args.output)
+    try:
+        fit(args.input, args.output)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"error: {exc}\n")
