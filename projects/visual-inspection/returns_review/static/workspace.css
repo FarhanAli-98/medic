@@ -62,3 +62,4 @@ figcaption { margin-top: .58rem; font-size: .84rem; }
 .notice.error { background: #fae8e7; color: #7f2622; }
 @media(max-width: 950px) { .case-grid { grid-template-columns: 1fr; } }
 @media(max-width: 640px) { .workspace { grid-template-columns: 1fr; gap: 1rem; } .queue nav { max-height: 13rem; } }
+.error-page { width: min(100% - 2rem, 720px); margin: 2.5rem auto; }

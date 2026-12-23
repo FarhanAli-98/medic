@@ -3,3 +3,4 @@ openai>=1.90,<3
 Pillow>=11.3,<13
 pydantic>=2.10,<3
 python-dotenv>=1.1,<2
+gunicorn>=23,<28; sys_platform != "win32"

@@ -1,5 +1,7 @@
 import base64
+import sqlite3
 import unittest
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -144,6 +146,75 @@ class VisionAdapterTests(unittest.TestCase):
         call.return_value.output_parsed = None
         with self.assertRaises(VisionUnavailable):
             OpenAIVision("test-key", "gpt-4.1-mini").inspect([photo])
+
+
+class ProductionSettingsTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.settings = Settings(Path(temporary.name) / "returns.sqlite3")
+
+    def client(self, **changes):
+        app = create_app(replace(self.settings, **changes))
+        app.testing = True
+        return app.test_client()
+
+    def test_health_headers_and_error_pages(self):
+        client = self.client()
+        health = client.get("/healthz")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json, {"status": "ok"})
+        self.assertNotIn("Set-Cookie", health.headers)
+        page = client.get("/returns/RT-1842")
+        for header in ("Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options",
+                       "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy"):
+            self.assertIn(header, page.headers)
+        self.assertNotIn("Strict-Transport-Security", page.headers)
+        missing = client.get("/returns/RT-UNKNOWN")
+        self.assertEqual(missing.status_code, 404)
+        self.assertIn(b"Back to the review queue", missing.data)
+        expired = client.post("/returns/RT-1842/review", data={"outcome": "inconclusive"})
+        self.assertEqual(expired.status_code, 400)
+        self.assertIn(b"Reload the workspace", expired.data)
+
+    def test_production_requires_secret_and_secures_cookies(self):
+        with self.assertRaisesRegex(RuntimeError, "APP_SECRET_KEY"):
+            create_app(replace(self.settings, production=True))
+        client = self.client(production=True, secret_key="k" * 64)
+        page = client.get("/returns/RT-1842")
+        self.assertIn("Strict-Transport-Security", page.headers)
+        self.assertIn("Secure", page.headers["Set-Cookie"])
+
+    def test_trusted_hosts_come_from_the_environment(self):
+        def settings(**environment):
+            with patch.dict("os.environ", environment, clear=True), \
+                    patch("returns_review.config.dotenv_values", return_value={}):
+                return Settings.from_environment()
+
+        self.assertEqual(settings().trusted_hosts, ("127.0.0.1", "localhost", "[::1]"))
+        self.assertEqual(settings(APP_TRUSTED_HOSTS="returns.example.com, .app.github.dev").trusted_hosts,
+                         ("returns.example.com", ".app.github.dev"))
+        self.assertIsNone(settings(APP_TRUSTED_HOSTS="*").trusted_hosts)
+        configured = settings(APP_ENV="production", APP_HOST="0.0.0.0", APP_PORT="9000")
+        self.assertEqual((configured.production, configured.host, configured.port), (True, "0.0.0.0", 9000))
+
+        client = self.client(trusted_hosts=("returns.example.com",))
+        self.assertEqual(client.get("/", headers={"Host": "returns.example.com"}).status_code, 302)
+        rejected = client.get("/", headers={"Host": "attacker.example"})
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn(b"Back to the review queue", rejected.data)
+        self.assertEqual(self.client(trusted_hosts=None).get("/", headers={"Host": "attacker.example"}).status_code, 302)
+
+    def test_unexpected_errors_are_logged_without_details(self):
+        client = self.client()
+        failure = sqlite3.OperationalError("database disk image is malformed")
+        with patch.object(ReviewStore, "get_case", side_effect=failure), \
+                self.assertLogs("returns_review.app", "ERROR") as logs:
+            response = client.get("/returns/RT-1842")
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn(b"malformed", response.data)
+        self.assertNotIn(b"Traceback", response.data)
+        self.assertIn("malformed", "\n".join(logs.output))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+.env.*
+**/__pycache__
+.data
+test_returns_review.py
+Dockerfile
+.dockerignore
