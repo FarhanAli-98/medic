@@ -4,13 +4,27 @@ import argparse
 from html import escape
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
+import os
 from pathlib import Path
+import signal
+import threading
 from urllib.parse import parse_qs
 
 from support import Answer, Article, MAX_QUESTION_LENGTH, SupportAssistant
 
 
 HERE = Path(__file__).resolve().parent
+LOG = logging.getLogger("support")
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
 STARTERS = (
     "Where can I download my donation receipt?",
     "What does a pending bank transfer mean?",
@@ -119,13 +133,41 @@ def render_article(article: Article) -> str:
   </main>""")
 
 
-def make_handler(assistant: SupportAssistant):
+def make_handler(assistant: SupportAssistant, *, production: bool = False):
     stylesheet = (HERE / "style.css").read_bytes()
+    headers = dict(SECURITY_HEADERS)
+    if production:
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
     class SupportHandler(BaseHTTPRequestHandler):
+        def version_string(self):
+            return "Harborline Help Desk"
+
+        def end_headers(self):
+            for name, value in headers.items():
+                self.send_header(name, value)
+            super().end_headers()
+
         def do_GET(self):
+            self.safely(self.handle_get)
+
+        def do_POST(self):
+            self.safely(self.handle_post)
+
+        def safely(self, handler):
+            try:
+                handler()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception:
+                LOG.exception("Unhandled error on %s %s", self.command, self.path.partition("?")[0])
+                self.send_error(HTTPStatus.INTERNAL_SERVER_ERROR, "The help desk could not answer that request.")
+
+        def handle_get(self):
             path, _, _ = self.path.partition("?")
-            if path == "/":
+            if path == "/healthz":
+                self.respond(json.dumps({"status": "ok"}).encode(), "application/json")
+            elif path == "/":
                 self.send_html(render_home("", None))
             elif path == "/style.css":
                 self.respond(stylesheet, "text/css; charset=utf-8")
@@ -140,7 +182,7 @@ def make_handler(assistant: SupportAssistant):
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
 
-        def do_POST(self):
+        def handle_post(self):
             if self.path.partition("?")[0] != "/":
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
@@ -163,8 +205,6 @@ def make_handler(assistant: SupportAssistant):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -173,11 +213,18 @@ def make_handler(assistant: SupportAssistant):
 
 def main():
     parser = argparse.ArgumentParser(description="Run the offline Harborline Help Desk demo.")
-    parser.add_argument("--port", type=int, default=8006, help="local HTTP port")
+    parser.add_argument("--host", default=os.environ.get("APP_HOST") or "127.0.0.1", help="listen address (APP_HOST)")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("APP_PORT") or 8006), help="HTTP port (APP_PORT)")
     args = parser.parse_args()
+    logging.basicConfig(level=os.environ.get("APP_LOG_LEVEL", "INFO").upper(),
+                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    production = os.environ.get("APP_ENV", "development").lower() == "production"
     assistant = SupportAssistant.from_file(HERE / "knowledge.json")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(assistant)) as server:
-        print(f"Harborline Help Desk is available at http://127.0.0.1:{server.server_port}", flush=True)
+    with ThreadingHTTPServer((args.host, args.port), make_handler(assistant, production=production)) as server:
+        # serve_forever() blocks this thread, so a SIGTERM (docker stop) asks another thread to stop it.
+        signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+        host, port = server.server_address[:2]
+        print(f"Harborline Help Desk is available at http://{host}:{port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
