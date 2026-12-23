@@ -4,19 +4,34 @@ import argparse
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from hashlib import pbkdf2_hmac
+import hmac
 from hmac import compare_digest
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
+import os
 from pathlib import Path
 import re
 import secrets
+import signal
 import sqlite3
+import threading
 from urllib.parse import parse_qs
 
 from views import render_dashboard
 
 
 HERE = Path(__file__).resolve().parent
+LOG = logging.getLogger("dispatch")
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
 CODE_PATTERN = re.compile(r"[0-9]{4}")
 TRANSITIONS = {
     "collect": (frozenset({"assigned"}), "collected"),
@@ -91,6 +106,7 @@ class DispatchStore:
             yield connection
 
     def initialize(self, seed: bool = True) -> None:
+        Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as connection:
             connection.executescript(SCHEMA)
         if seed:
@@ -253,13 +269,44 @@ def parse_id(raw: str) -> int:
     return int(raw)
 
 
-def make_handler(store: DispatchStore):
-    csrf_token = secrets.token_urlsafe(32)
+def make_handler(store: DispatchStore, *, secret_key: str = "", production: bool = False):
+    # A configured key gives every process and restart the same form token. Without one, each start makes its own.
+    csrf_token = (hmac.digest(secret_key.encode(), b"dispatch-desk csrf", "sha256").hex()
+                  if secret_key else secrets.token_urlsafe(32))
     stylesheet = (HERE / "style.css").read_bytes()
+    headers = dict(SECURITY_HEADERS)
+    if production:
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
     class DispatchHTTPHandler(BaseHTTPRequestHandler):
+        def version_string(self):
+            return "Dispatch Desk"
+
+        def end_headers(self):
+            for name, value in headers.items():
+                self.send_header(name, value)
+            super().end_headers()
+
         def do_GET(self):
+            self.safely(self.handle_get)
+
+        def do_POST(self):
+            self.safely(self.handle_post)
+
+        def safely(self, handler):
+            try:
+                handler()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception:
+                LOG.exception("Unhandled error on %s %s", self.command, self.path.partition("?")[0])
+                self.send_error(HTTPStatus.INTERNAL_SERVER_ERROR, "Dispatch Desk could not complete that request.")
+
+        def handle_get(self):
             path, _, query_string = self.path.partition("?")
+            if path == "/healthz":
+                self.respond(HTTPStatus.OK, json.dumps({"status": "ok"}).encode(), "application/json")
+                return
             if path == "/style.css":
                 self.respond(HTTPStatus.OK, stylesheet, "text/css; charset=utf-8")
                 return
@@ -274,7 +321,7 @@ def make_handler(store: DispatchStore):
                 return
             self.dashboard(selected, query.get("filter", ["all"])[0])
 
-        def do_POST(self):
+        def handle_post(self):
             path, _, _ = self.path.partition("?")
             if path not in ("/action", "/delivery"):
                 self.send_error(HTTPStatus.NOT_FOUND)
@@ -329,8 +376,6 @@ def make_handler(store: DispatchStore):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -338,14 +383,27 @@ def make_handler(store: DispatchStore):
 
 
 def main() -> None:
+    environ = os.environ
     parser = argparse.ArgumentParser(description="Run the local Dispatch Desk demo.")
-    parser.add_argument("--db", type=Path, default=HERE / "dispatch.sqlite3", help="SQLite database path")
-    parser.add_argument("--port", type=int, default=8000, help="local HTTP port")
+    parser.add_argument("--db", type=Path, default=Path(environ.get("DISPATCH_DB") or HERE / "dispatch.sqlite3"),
+                        help="SQLite database path (DISPATCH_DB)")
+    parser.add_argument("--host", default=environ.get("APP_HOST") or "127.0.0.1", help="listen address (APP_HOST)")
+    parser.add_argument("--port", type=int, default=int(environ.get("APP_PORT") or 8001), help="HTTP port (APP_PORT)")
     arguments = parser.parse_args()
+    production = environ.get("APP_ENV", "development").lower() == "production"
+    secret_key = environ.get("APP_SECRET_KEY", "")
+    if production and not secret_key:
+        raise SystemExit("APP_SECRET_KEY must be set when APP_ENV=production.")
+    logging.basicConfig(level=environ.get("APP_LOG_LEVEL", "INFO").upper(),
+                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
     store = DispatchStore(arguments.db)
     store.initialize()
-    with ThreadingHTTPServer(("127.0.0.1", arguments.port), make_handler(store)) as server:
-        print(f"Dispatch Desk is available at http://127.0.0.1:{server.server_port}", flush=True)
+    handler = make_handler(store, secret_key=secret_key, production=production)
+    with ThreadingHTTPServer((arguments.host, arguments.port), handler) as server:
+        # serve_forever() blocks this thread, so a SIGTERM (docker stop) asks another thread to stop it.
+        signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+        host, port = server.server_address[:2]
+        print(f"Dispatch Desk is available at http://{host}:{port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

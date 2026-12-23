@@ -1,13 +1,25 @@
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from http.client import parse_headers
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
+from unittest import mock
 from urllib.parse import urlencode
+from urllib.request import urlopen
+import json
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
 import unittest
 
 from app import DispatchError, DispatchStore, make_handler
+
+
+HERE = Path(__file__).resolve().parent
 
 
 class InMemoryRequest:
@@ -33,6 +45,15 @@ class FormTokenParser(HTMLParser):
         fields = dict(attrs)
         if tag == "input" and fields.get("name") == "csrf":
             self.token = fields.get("value")
+
+
+def exchange(handler, raw):
+    """Send one raw HTTP request to a handler class and return its status, headers and body."""
+    stream = InMemoryRequest(raw)
+    handler(stream, ("127.0.0.1", 12345), None)
+    head, body = stream.output.getvalue().split(b"\r\n\r\n", 1)
+    status_line, _, fields = head.partition(b"\r\n")
+    return int(status_line.split(b" ", 2)[1]), parse_headers(BytesIO(fields + b"\r\n\r\n")), body
 
 
 class DispatchStoreTest(unittest.TestCase):
@@ -257,6 +278,100 @@ class DispatchStoreTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn("HTTP &lt;example&gt; recipient", page)
         self.assertNotIn(customer, page)
+
+
+class ServerHardeningTest(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.store = DispatchStore(Path(directory.name) / "dispatch.sqlite3")
+        self.store.initialize(seed=True)
+
+    def handler(self, **options):
+        class QuietHandler(make_handler(self.store, **options)):
+            def log_message(self, format, *args):
+                pass
+
+        return QuietHandler
+
+    def get(self, handler, path):
+        return exchange(handler, f"GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n".encode("ascii"))
+
+    def test_health_endpoint_and_security_headers(self):
+        handler = self.handler()
+        status, headers, body = self.get(handler, "/healthz")
+        self.assertEqual(200, status)
+        self.assertEqual({"status": "ok"}, json.loads(body))
+        self.assertEqual("application/json", headers["Content-Type"])
+        for path, expected in (("/", 200), ("/missing", 404), ("/?delivery=abc", 400)):
+            with self.subTest(path=path):
+                status, headers, _ = self.get(handler, path)
+                self.assertEqual(expected, status)
+                for name in ("Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options",
+                             "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy"):
+                    self.assertEqual(1, len(headers.get_all(name, [])), name)
+                self.assertNotIn("Strict-Transport-Security", headers)
+                self.assertNotIn("Python", headers["Server"])
+
+    def test_configured_secret_gives_a_stable_form_token_and_hsts(self):
+        def token(handler):
+            parser = FormTokenParser()
+            parser.feed(self.get(handler, "/")[2].decode("utf-8"))
+            return parser.token
+
+        configured = self.handler(secret_key="k" * 64, production=True)
+        self.assertEqual(token(configured), token(self.handler(secret_key="k" * 64, production=True)))
+        self.assertNotEqual(token(self.handler()), token(self.handler()))
+        self.assertIn("Strict-Transport-Security", self.get(configured, "/")[1])
+
+    def test_unexpected_errors_return_500_without_details(self):
+        handler = self.handler()
+        failure = sqlite3.OperationalError("disk I/O error")
+        with mock.patch.object(self.store, "deliveries", side_effect=failure), \
+                self.assertLogs("dispatch", "ERROR") as logs:
+            status, headers, body = self.get(handler, "/")
+        self.assertEqual(500, status)
+        self.assertNotIn(b"disk I/O error", body)
+        self.assertNotIn(b"Traceback", body)
+        self.assertIn("Content-Security-Policy", headers)
+        self.assertIn("disk I/O error", "\n".join(logs.output))
+
+
+@unittest.skipIf(sys.platform == "win32", "uses POSIX signals")
+class ServerProcessTest(unittest.TestCase):
+    def start(self, **settings):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        database = Path(directory.name) / "data" / "dispatch.sqlite3"
+        environment = {**os.environ, "APP_HOST": "127.0.0.1", "APP_PORT": "0", "DISPATCH_DB": str(database), **settings}
+        process = subprocess.Popen([sys.executable, "app.py"], cwd=HERE, env=environment, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(self.stop, process)
+        return process, database
+
+    @staticmethod
+    def stop(process):
+        if process.poll() is None:
+            process.kill()
+        process.communicate()
+
+    def test_environment_settings_health_check_and_sigterm(self):
+        process, database = self.start(APP_ENV="production", APP_SECRET_KEY="k" * 64)
+        line = process.stdout.readline()
+        self.assertIn("available at http://127.0.0.1:", line)
+        with urlopen(line.split()[-1] + "/healthz", timeout=5) as response:
+            self.assertEqual({"status": "ok"}, json.load(response))
+            self.assertIn("Strict-Transport-Security", response.headers)
+        self.assertTrue(database.exists())
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(0, process.wait(timeout=10))
+
+    def test_production_refuses_to_start_without_a_secret(self):
+        process, database = self.start(APP_ENV="production", APP_SECRET_KEY="")
+        _, errors = process.communicate(timeout=10)
+        self.assertNotEqual(0, process.returncode)
+        self.assertIn("APP_SECRET_KEY", errors)
+        self.assertFalse(database.exists())
 
 
 if __name__ == "__main__":
