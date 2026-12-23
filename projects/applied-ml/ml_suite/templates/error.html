@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} | Applied ML</title>
+{# Plain paths, not url_for: this page must render even when a bad Host header stopped routing. #}
+<link rel="stylesheet" href="{{ request.script_root }}/static/lab.css">
+<body class="index">
+<header><nav aria-label="Projects"><a class="brand" href="{{ request.script_root }}/">Applied ML</a></nav></header>
+<main id="main">
+  <section class="panel">
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <p><a href="{{ request.script_root }}/">Back to the projects</a></p>
+  </section>
+</main>
+<footer>Farhan Ali <span>Applied ML</span></footer>
+</body>
+</html>

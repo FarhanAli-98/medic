@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image, ImageEnhance
 import numpy as np
@@ -110,3 +111,101 @@ class Workflows(unittest.TestCase):
         model = train(*load_hm(self.root, pd.Timestamp("2020-09-16"), 56))
         self.assertEqual(model["metrics"]["evaluated_users"], 1)
         self.assertEqual(rank(model, ["0001"])[0]["id"], "0002")
+
+    def test_every_crop_case_can_be_loaded(self):
+        model = artifact("crop")
+        page = self.client.get("/forecast/crop").get_data(as_text=True)
+        self.assertEqual(page.count("<option"), len(model["examples"]))
+        for case in model["examples"]:
+            label = f'{case["label"]} {case["time"]}'
+            page = self.client.get("/forecast/crop", query_string={"sample": label}).get_data(as_text=True)
+            self.assertIn(f"<option selected>{label}</option>", page)
+            self.assertIn(f'value="{round(case["inputs"][0], 2)}"', page)
+        self.assertEqual(self.client.get("/forecast/crop?sample=Atlantis").status_code, 200)
+
+    def test_invalid_forecast_inputs_are_rejected(self):
+        form = {f"value-{i}": x for i, x in enumerate(artifact("crop")["examples"][0]["inputs"])}
+        for bad, message in (("abc", b"Enter a number in every field."), ("", b"Enter a number in every field."),
+                             ("NaN", b"finite values"), ("-5", b"non-negative")):
+            response = self.client.post("/forecast/crop", data={**form, "csrf": self.token, "value-0": bad})
+            self.assertEqual(response.status_code, 422, bad)
+            self.assertIn(message, response.data)
+            self.assertNotIn(b"could not convert", response.data)
+        response = self.client.post("/traffic", data={"csrf": self.token, "image": (io.BytesIO(b"bad"), "fake.jpg")})
+        self.assertEqual(response.status_code, 422)
+
+    def test_request_limits_follow_the_page(self):
+        response = self.client.post("/forecast/crop", data={"csrf": self.token, "pad": "x" * 70_000})
+        self.assertEqual(response.status_code, 413)
+        self.assertIn(b"Back to the projects", response.data)
+        noise = np.random.default_rng(0).integers(0, 255, (300, 300, 3), dtype=np.uint8)
+        buffer = io.BytesIO()
+        Image.fromarray(noise).save(buffer, "PNG")
+        self.assertGreater(buffer.tell(), 64 * 1024)
+        buffer.seek(0)
+        response = self.client.post("/traffic", data={"csrf": self.token, "image": (buffer, "road.png")})
+        self.assertEqual(response.status_code, 200)
+
+    def test_health_headers_and_error_pages(self):
+        health = self.app.test_client().get("/healthz")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json, {"status": "ok"})
+        self.assertNotIn("Set-Cookie", health.headers)
+        response = self.client.get("/forecast/crop")
+        for header in ("Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options",
+                       "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy"):
+            self.assertIn(header, response.headers)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertNotIn("Strict-Transport-Security", response.headers)
+        missing = self.client.get("/forecast/weather")
+        self.assertEqual(missing.status_code, 404)
+        self.assertIn(b"Back to the projects", missing.data)
+        self.assertIn("Content-Security-Policy", missing.headers)
+        expired = self.client.post("/fashion", data={"csrf": "wrong"})
+        self.assertEqual(expired.status_code, 400)
+        self.assertIn(b"Form expired", expired.data)
+
+    def test_rejected_host_still_gets_a_styled_400(self):
+        # A rejected Host header stops routing, so the error page cannot use url_for.
+        app = create_app({"TESTING": True, "FACE_DB": self.root / "gallery.sqlite3", "TRUSTED_HOSTS": ["localhost"]})
+        response = app.test_client().get("/", headers={"Host": "attacker.example"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"Back to the projects", response.data)
+
+    def test_unexpected_errors_are_logged_without_details(self):
+        form = {f"value-{i}": x for i, x in enumerate(artifact("crop")["examples"][0]["inputs"])}
+        with mock.patch("ml_suite.app.estimate", side_effect=RuntimeError("internal detail")), \
+                self.assertLogs("ml_suite.app", "ERROR") as logs:
+            response = self.client.post("/forecast/crop", data={**form, "csrf": self.token})
+        self.assertEqual(response.status_code, 500)
+        self.assertIn(b"Something went wrong", response.data)
+        self.assertNotIn(b"internal detail", response.data)
+        self.assertNotIn(b"Traceback", response.data)
+        self.assertIn("internal detail", "\n".join(logs.output))
+
+
+class Configuration(unittest.TestCase):
+    def test_production_requires_secret_key(self):
+        with mock.patch.dict(os.environ, {"APP_ENV": "production", "APP_SECRET_KEY": ""}), \
+                mock.patch("ml_suite.app.load_dotenv"):
+            with self.assertRaisesRegex(RuntimeError, "APP_SECRET_KEY"):
+                create_app()
+        with mock.patch.dict(os.environ, {"APP_ENV": "production", "APP_SECRET_KEY": "k" * 64}), \
+                mock.patch("ml_suite.app.load_dotenv"):
+            app = create_app()
+        self.assertTrue(app.config["SESSION_COOKIE_SECURE"])
+        self.assertEqual(app.config["SECRET_KEY"], "k" * 64)
+        response = app.test_client().get("/healthz")
+        self.assertIn("Strict-Transport-Security", response.headers)
+
+    def test_broken_model_stops_startup(self):
+        broken = artifact("crop")
+        broken["coefficients"] = broken["coefficients"][:2]
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "crop.json").write_text(json.dumps(broken), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "coefficient"):
+                create_app({"TESTING": True, "MODELS": Path(folder)})
+
+
+if __name__ == "__main__":
+    unittest.main()
