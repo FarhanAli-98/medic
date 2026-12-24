@@ -1,19 +1,8 @@
+# Pushes and pull requests now test every project in projects.yml. This workflow stays at
+# its path so existing links keep working. Run it by hand to try the labs on Python 3.11.
 name: AI data lab tests
 on:
-  push:
-    paths:
-      - 'projects/delivery-eta/**'
-      - 'projects/inventory-forecast/**'
-      - 'projects/nearby-offers/**'
-      - 'projects/ai-lab-requirements.txt'
-      - '.github/workflows/ai-data-labs.yml'
-  pull_request:
-    paths:
-      - 'projects/delivery-eta/**'
-      - 'projects/inventory-forecast/**'
-      - 'projects/nearby-offers/**'
-      - 'projects/ai-lab-requirements.txt'
-      - '.github/workflows/ai-data-labs.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
