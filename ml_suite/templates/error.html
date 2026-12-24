@@ -1,8 +1,22 @@
-{% extends "base.html" %}
-{% block main %}
-<section class="panel">
-  <h1>{{ title }}</h1>
-  <p>{{ message }}</p>
-  <p><a href="{{ url_for('index') }}">Back to the forecast</a></p>
-</section>
-{% endblock %}
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} | Farhan Ali</title>
+{# Standalone with plain paths, not base.html and url_for: this page must render even when a bad Host header stopped routing. #}
+<link rel="stylesheet" href="{{ request.script_root }}/static/lab.css">
+<body class="index">
+<a class="skip" href="#main">Skip to main content</a>
+<header><nav aria-label="Project navigation">
+  <a class="brand" href="{{ request.script_root }}/">Cereal yield forecasting</a>
+</nav></header>
+<main id="main">
+  <section class="panel">
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <p><a href="{{ request.script_root }}/">Back to the forecast</a></p>
+  </section>
+</main>
+<footer>Farhan Ali <span>Applied ML</span></footer>
+</body>
+</html>

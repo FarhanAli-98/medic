@@ -81,6 +81,14 @@ class Workflows(unittest.TestCase):
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json["status"], "ok")
 
+    def test_rejected_host_still_gets_a_styled_error_page(self):
+        # A Host outside TRUSTED_HOSTS stops routing, so the error page cannot rely on url_for.
+        app = create_app({"TESTING": True, "TRUSTED_HOSTS": ["localhost"]})
+        response = app.test_client().get("/", headers={"Host": "attacker.example"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"Back to the forecast", response.data)
+        self.assertIn(b'href="/static/lab.css"', response.data)
+
 
 class Configuration(unittest.TestCase):
     def test_production_requires_secret_key(self):
