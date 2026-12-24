@@ -1,0 +1,142 @@
+name: Projects
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python / ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: applied-ml
+            tests: python -m unittest discover -s tests -v
+          - project: dispatch-ops
+          - project: support-assistant
+          - project: visual-inspection
+          - project: transaction-review
+            run: python risk_review.py evaluate
+          - project: delivery-eta
+            run: python eta.py
+          - project: inventory-forecast
+            run: python backtest.py
+          - project: nearby-offers
+            run: python evaluate.py
+    defaults:
+      run:
+        working-directory: projects/${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          if [ -f requirements.txt ]; then
+            python -m pip install --disable-pip-version-check -r requirements.txt
+          else
+            echo "Standard library only"
+          fi
+      - name: Run tests
+        run: ${{ matrix.tests || 'python -m unittest -v' }}
+      - name: Run the experiment
+        if: matrix.run
+        run: ${{ matrix.run }}
+
+  node:
+    name: Node.js
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Giving Ops
+        working-directory: projects/giving-ops
+        run: |
+          npm ci
+          npm run check
+          npm run verify
+      - name: Grant Desk
+        working-directory: projects/grant-cms
+        run: npm test
+
+  flutter:
+    name: Flutter / investment-wallet
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/investment-wallet
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build web --release --base-href /portfolio/demos/crescent-ledger/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: crescent-ledger-web
+          path: projects/investment-wallet/build/web
+          if-no-files-found: error
+
+  docker:
+    name: Docker / ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: applied-ml, port: 8000 }
+          - { project: dispatch-ops, port: 8001 }
+          - { project: visual-inspection, port: 8002 }
+          - { project: support-assistant, port: 8006 }
+          - { project: grant-cms, port: 3030 }
+          - { project: giving-ops, port: 4317 }
+    env:
+      IMAGE: ${{ matrix.project }}:ci
+      PORT: ${{ matrix.port }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t "$IMAGE" "projects/${{ matrix.project }}"
+      - name: Start the container
+        # A throwaway key for this job. Apps that sign sessions or forms refuse to start without one.
+        run: |
+          docker run -d --name app -p "$PORT:$PORT" \
+            -e APP_SECRET_KEY="$(openssl rand -hex 32)" \
+            --health-interval 2s "$IMAGE"
+      - name: Wait for /healthz and the image health check
+        run: |
+          for attempt in $(seq 45); do
+            if curl -fsS "http://127.0.0.1:$PORT/healthz" | jq -e '.status == "ok"' > /dev/null &&
+               [ "$(docker inspect --format '{{.State.Health.Status}}' app)" = healthy ]; then
+              echo "Healthy after $attempt checks"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::${{ matrix.project }} never became healthy"
+          exit 1
+      - name: Stop cleanly
+        run: |
+          docker stop app
+          code="$(docker inspect --format '{{.State.ExitCode}}' app)"
+          echo "Exit code $code"
+          test "$code" = 0
+      - name: Container logs
+        if: always()
+        run: docker logs app || true

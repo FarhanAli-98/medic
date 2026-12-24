@@ -23,7 +23,10 @@ ENERGY_FEATURES = ["Last hour (Wh)", "Two hours ago (Wh)", "Three hours ago (Wh)
 
 
 def make_features(values, kind):
-    base = np.asarray(values, dtype=float)
+    try:
+        base = np.asarray(values, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError("Enter a number in every field.") from None
     if base.shape[-1] != len(CROP_FEATURES if kind == "crop" else ENERGY_FEATURES):
         raise ValueError("Enter a value for every field.")
     if not np.isfinite(base).all() or abs(base).max() > 100_000:
@@ -49,6 +52,35 @@ def estimate(model, values):
     result = max(0, float(features @ np.asarray(model["coefficients"]) + model["intercept"]))
     low, high = model["residual_quantiles"]
     return {"prediction": result, "lower": max(0, result + low), "upper": max(0, result + high)}
+
+
+def validate_model(model):
+    """Reject a forecast artifact the app cannot serve, with a message naming the problem."""
+    try:
+        names = {"crop": CROP_FEATURES, "energy": ENERGY_FEATURES}[model["kind"]]
+        if len(model["features"]) != len(names):
+            raise ValueError("the feature list does not match the model kind")
+        weights = np.asarray([*model["coefficients"], model["intercept"]], dtype=float)
+        bounds = np.asarray(model["residual_quantiles"], dtype=float)
+        if bounds.shape != (2,) or not np.isfinite(np.concatenate((weights, bounds))).all():
+            raise ValueError("coefficients, intercept and interval must be finite numbers")
+        if bounds[0] > bounds[1]:
+            raise ValueError("interval bounds are reversed")
+        for key in ("mae", "persistence_mae", "interval_coverage"):
+            float(model["metrics"][key])
+        if not model["examples"]:
+            raise ValueError("there are no historical examples")
+        try:
+            features = make_features([case["inputs"] for case in model["examples"]], model["kind"])
+        except ValueError:
+            raise ValueError("an example has inputs the model cannot use") from None
+        if features.shape[-1] != len(weights) - 1:
+            raise ValueError("the coefficient count does not match the features")
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Model artifact is missing or has a malformed field: {exc}") from None
+    except ValueError as exc:
+        raise ValueError(f"Model artifact is invalid: {exc}") from None
+    return model
 
 
 def crop_data(path):

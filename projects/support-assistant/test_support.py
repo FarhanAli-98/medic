@@ -1,8 +1,15 @@
 from html import escape
+from http.client import parse_headers
 import json
 from io import BytesIO
+import os
 from pathlib import Path
+import signal
+import subprocess
+import sys
+from unittest import mock
 from urllib.parse import urlencode
+from urllib.request import urlopen
 import unittest
 
 from support import SupportAssistant
@@ -137,6 +144,80 @@ class SupportBrowserTest(unittest.TestCase):
         self.assertNotIn('href="/articles/', page)
         self.assertIn("&lt;fictional-tag&gt;", page)
         self.assertNotIn("<fictional-tag>", page)
+
+
+class ServerHardeningTest(unittest.TestCase):
+    def handler(self, assistant=None, **options):
+        from app import make_handler
+
+        class QuietHandler(make_handler(assistant or SupportAssistant.from_file(KNOWLEDGE_FILE), **options)):
+            def log_message(self, format, *args):
+                pass
+
+        return QuietHandler
+
+    def exchange(self, handler, raw):
+        stream = InMemoryRequest(raw)
+        handler(stream, ("127.0.0.1", 12345), None)
+        head, body = stream.output.getvalue().split(b"\r\n\r\n", 1)
+        status_line, _, fields = head.partition(b"\r\n")
+        return int(status_line.split(b" ", 2)[1]), parse_headers(BytesIO(fields + b"\r\n\r\n")), body
+
+    def get(self, handler, path):
+        return self.exchange(handler, f"GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n".encode("ascii"))
+
+    def test_health_endpoint_and_security_headers(self):
+        handler = self.handler()
+        status, headers, body = self.get(handler, "/healthz")
+        self.assertEqual(200, status)
+        self.assertEqual({"status": "ok"}, json.loads(body))
+        self.assertEqual("application/json", headers["Content-Type"])
+        bad_post = b"POST / HTTP/1.0\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nhi"
+        for expected, (status, headers, _) in ((200, self.get(handler, "/")), (404, self.get(handler, "/nope")),
+                                               (400, self.exchange(handler, bad_post))):
+            with self.subTest(status=expected):
+                self.assertEqual(expected, status)
+                for header in ("Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options",
+                               "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy"):
+                    self.assertEqual(1, len(headers.get_all(header, [])), header)
+                self.assertNotIn("Strict-Transport-Security", headers)
+                self.assertNotIn("Python", headers["Server"])
+        self.assertIn("Strict-Transport-Security", self.get(self.handler(production=True), "/")[1])
+
+    def test_unexpected_errors_return_500_without_details(self):
+        assistant = SupportAssistant.from_file(KNOWLEDGE_FILE)
+        handler = self.handler(assistant)
+        body = urlencode({"question": "Where is my receipt?"}).encode("ascii")
+        raw = (b"POST / HTTP/1.0\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+               b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+        with mock.patch.object(assistant, "answer", side_effect=RuntimeError("index unavailable")), \
+                self.assertLogs("support", "ERROR") as logs:
+            status, headers, page = self.exchange(handler, raw)
+        self.assertEqual(500, status)
+        self.assertNotIn(b"index unavailable", page)
+        self.assertNotIn(b"Traceback", page)
+        self.assertIn("Content-Security-Policy", headers)
+        self.assertIn("index unavailable", "\n".join(logs.output))
+
+
+@unittest.skipIf(sys.platform == "win32", "uses POSIX signals")
+class ServerProcessTest(unittest.TestCase):
+    def test_environment_settings_health_check_and_sigterm(self):
+        environment = {**os.environ, "APP_HOST": "127.0.0.1", "APP_PORT": "0", "APP_ENV": "production"}
+        process = subprocess.Popen([sys.executable, "app.py"], cwd=KNOWLEDGE_FILE.parent, env=environment, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            line = process.stdout.readline()
+            self.assertIn("available at http://127.0.0.1:", line)
+            with urlopen(line.split()[-1] + "/healthz", timeout=5) as response:
+                self.assertEqual({"status": "ok"}, json.load(response))
+                self.assertIn("Strict-Transport-Security", response.headers)
+            process.send_signal(signal.SIGTERM)
+            self.assertEqual(0, process.wait(timeout=10))
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate()
 
 
 if __name__ == "__main__":

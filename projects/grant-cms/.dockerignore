@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+node_modules
+.local
+.grant-cms-test-*
+server.test.mjs
+Dockerfile
+.dockerignore

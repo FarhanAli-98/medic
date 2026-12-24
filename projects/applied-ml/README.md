@@ -26,6 +26,37 @@ Visit [http://127.0.0.1:8000](http://127.0.0.1:8000). On Windows PowerShell, act
 
 The optional variables in [.env.example](.env.example) set the local port, signing secret, face-gallery location, and fashion model file. The face gallery and any locally trained H&M artifact are private workspace files. Use the run and training commands from this directory so relative paths resolve here.
 
+## Run with Docker
+
+```sh
+docker build -t applied-ml .
+docker run -p 8000:8000 -v applied-ml-data:/data \
+  -e APP_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')" applied-ml
+```
+
+The image serves the app with gunicorn as an unprivileged user, in production mode, and keeps the face gallery in the `/data` volume. Production mode marks the session cookie `Secure`, so put the container behind HTTPS. To try the image over plain HTTP on your own machine, also pass `-e APP_ENV=development`.
+
+## Production settings
+
+`python -m ml_suite` is the development server. In production, run `gunicorn --config gunicorn.conf.py ml_suite.wsgi:app` (the Docker image does this) with these variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_ENV` | `development`, `production` in the image | `production` requires `APP_SECRET_KEY` and sends secure cookies and HSTS |
+| `APP_SECRET_KEY` | Generated per process in development | Signs sessions and form tokens. All workers must share it, so production refuses to start without one |
+| `APP_HOST` | `127.0.0.1`, `0.0.0.0` in the image | Listen address |
+| `APP_PORT` | `8000` | Listen port |
+| `APP_TRUSTED_PROXIES` | `0` | Number of reverse proxies whose `X-Forwarded-*` headers are trusted |
+| `FACE_DB` | `.data/gallery.sqlite3`, `/data/gallery.sqlite3` in the image | SQLite face gallery |
+| `FASHION_MODEL` | `models/fashion.json` | Recommender artifact, such as a private H&M model |
+| `WEB_CONCURRENCY` | `2` | Gunicorn worker processes |
+| `GUNICORN_THREADS` | `4` | Threads per worker |
+| `APP_LOG_LEVEL` | `INFO` | Log level |
+
+`GET /healthz` returns `{"status": "ok"}` for container and load balancer checks. The app checks every model artifact at startup and refuses to start if one is missing or malformed. Form posts are limited to 64 KB, and the traffic and face pages accept uploads up to 24 MB. Errors show a short message and are logged with their traceback on the server.
+
+The app has no sign-in. Anyone who can reach it can enroll, match, and delete face profiles, so put a public deployment behind an authenticating proxy or keep it to consenting test participants.
+
 ## Evaluation results
 
 Forecasts are evaluated on later observations. The detector is evaluated on held-out road scenes. Each baseline uses the same holdout as its model.

@@ -67,6 +67,23 @@ def rank(model, history, limit=12, popularity_only=False):
             for item in found if item not in chosen][:limit]
 
 
+def validate_model(model):
+    """Check a recommender artifact, including a private H&M file, before serving it."""
+    try:
+        items, popular, neighbors = model["items"], model["popular"], model["neighbors"]
+        if not isinstance(model["source"], str) or not {"recall_at_12", "evaluated_users"} <= model["metrics"].keys():
+            raise ValueError("the source or holdout metrics are missing")
+        if not items or not popular or any(item not in items for item in popular):
+            raise ValueError("popular items must be a non-empty part of the catalog")
+        if any(item not in items for pairs in neighbors.values() for item, _ in pairs):
+            raise ValueError("neighbors refer to items outside the catalog")
+    except (AttributeError, KeyError, TypeError) as exc:
+        raise ValueError(f"Fashion model is missing or has a malformed field: {exc}") from None
+    except ValueError as exc:
+        raise ValueError(f"Fashion model is invalid: {exc}") from None
+    return model
+
+
 def train(frame, catalog, cutoff, source, max_items=3000, max_users=2000):
     if frame.empty:
         raise ValueError("No purchases matched the selected dataset.")

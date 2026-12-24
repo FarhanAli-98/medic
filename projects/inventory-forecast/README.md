@@ -9,8 +9,10 @@ The run forecasts seven days of demand and calculates a 248-unit reorder from th
 
 ## Run locally
 
+From this directory with Python 3.11 or 3.12:
+
 ```sh
-python -m pip install -r ../ai-lab-requirements.txt
+python -m pip install -r requirements.txt
 python backtest.py
 python -m unittest discover -v
 ```

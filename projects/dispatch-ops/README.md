@@ -12,11 +12,36 @@ From this directory, use Python 3.10 or newer. The app uses only the Python stan
 python3 app.py
 ```
 
-Open `http://127.0.0.1:8000/`. The application listens on loopback. Its first launch creates `dispatch.sqlite3` and adds five deliveries and three drivers. Restarting preserves changes. Use a different path for a fresh demo or select another local port.
+Open `http://127.0.0.1:8001/`. The application listens on loopback. Its first launch creates `dispatch.sqlite3` and adds five deliveries and three drivers. Restarting preserves changes. Use a different path for a fresh demo or select another local port.
 
 ```sh
-python3 app.py --db ./fresh-demo.sqlite3 --port 8001
+python3 app.py --db ./fresh-demo.sqlite3 --port 8011
 ```
+
+## Run with Docker
+
+```sh
+docker build -t dispatch-desk .
+docker run -p 8001:8001 -v dispatch-data:/data \
+  -e APP_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')" dispatch-desk
+```
+
+The container runs as an unprivileged user and keeps the SQLite database in the `/data` volume. `docker stop` finishes open requests and exits cleanly.
+
+## Production settings
+
+Each option can also be set with an environment variable. Command-line options take precedence.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_ENV` | `development`, `production` in the image | `production` requires `APP_SECRET_KEY` and sends HSTS |
+| `APP_SECRET_KEY` | Random for each start | Derives the form token, so open forms keep working across restarts and replicas |
+| `APP_HOST` | `127.0.0.1`, `0.0.0.0` in the image | Listen address, as `--host` |
+| `APP_PORT` | `8001` | Listen port, as `--port` |
+| `DISPATCH_DB` | `dispatch.sqlite3`, `/data/dispatch.sqlite3` in the image | SQLite database, as `--db` |
+| `APP_LOG_LEVEL` | `INFO` | Level for error logs |
+
+`GET /healthz` returns `{"status": "ok"}` for container and load balancer checks. Every response carries security headers, and an unexpected error returns a plain 500 page while the traceback goes to the server log. The demo still has no accounts, so anyone who can reach it can act as any driver. Put a public deployment behind an authenticating proxy.
 
 ## Try the workflow
 
@@ -46,4 +71,4 @@ SQLite writes each status update and its activity entry in one transaction. Repe
 python3 -m unittest -v
 ```
 
-Tests use temporary SQLite databases and exercise delivery rules, audit history, persistence, concurrent retries, and the browser form handlers in memory.
+Tests use temporary SQLite databases and exercise delivery rules, audit history, persistence, concurrent retries, and the browser form handlers in memory. They also start the server process to check its environment settings, health check, missing-secret refusal, and SIGTERM shutdown.

@@ -14,6 +14,14 @@ const textLimits = {
 };
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const legacyPattern = /^\/funding\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const securityHeaders = {
+  'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin'
+};
 
 function readState(file) {
   try {
@@ -32,19 +40,26 @@ function writeState(file, state) {
 }
 
 function send(res, status, contents, type = 'text/html; charset=utf-8') {
-  res.writeHead(status, {
-    'Content-Type': type,
-    'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-    'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': 'no-store',
-    'Referrer-Policy': 'same-origin'
-  });
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(contents);
 }
 
 function redirect(res, status, location) {
   res.writeHead(status, { Location: location, 'Cache-Control': 'no-store' });
   res.end();
+}
+
+// Browsers send an https:// origin behind TLS, for example in Codespaces, so compare
+// the origin's host with the Host header and accept either scheme.
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const { protocol, host } = new URL(origin);
+    return (protocol === 'http:' || protocol === 'https:') && host === req.headers.host;
+  } catch {
+    return false;
+  }
 }
 
 async function readForm(req) {
@@ -149,17 +164,24 @@ function migrate(grants, source) {
   return { prepared, skipped };
 }
 
-export function buildServer({ stateFile = join(root, '.local', 'content.json') } = {}) {
+export function buildServer({
+  stateFile = join(root, '.local', 'content.json'),
+  production = process.env.APP_ENV === 'production'
+} = {}) {
+  const headers = production
+    ? { ...securityHeaders, 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' }
+    : securityHeaders;
   return createServer(async (req, res) => {
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
     try {
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname;
+      if (req.method === 'GET' && path === '/healthz') {
+        return send(res, 200, JSON.stringify({ status: 'ok' }), 'application/json; charset=utf-8');
+      }
       if (req.method === 'GET' && path === '/style.css') return send(res, 200, css, 'text/css; charset=utf-8');
-      if (req.method === 'POST') {
-        const origin = req.headers.origin;
-        if (origin && origin !== 'http://' + req.headers.host) {
-          return send(res, 403, messagePage('Request blocked', 'Open the editor on this local address and try again.'));
-        }
+      if (req.method === 'POST' && !sameOrigin(req)) {
+        return send(res, 403, messagePage('Request blocked', 'Open the editor on this local address and try again.'));
       }
       if (req.method === 'GET' && path === '/') {
         return send(res, 200, dashboard(readState(stateFile).grants, url.searchParams));
@@ -241,8 +263,17 @@ export function buildServer({ stateFile = join(root, '.local', 'content.json') }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const host = process.env.APP_HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 3030);
-  buildServer().listen(port, '127.0.0.1', () => {
-    console.log('Grant Desk is running at http://127.0.0.1:' + port);
+  const server = buildServer({ stateFile: process.env.CONTENT_FILE || undefined });
+  server.listen(port, host, () => {
+    console.log('Grant Desk is running at http://' + host + ':' + server.address().port);
   });
+  function shutdown() {
+    server.close();
+    // Requests finish in milliseconds. Drop any connection still open after five seconds.
+    setTimeout(() => server.closeAllConnections(), 5_000).unref();
+  }
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }

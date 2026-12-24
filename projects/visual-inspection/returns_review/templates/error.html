@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Returns Review</title>
+  {# Plain paths, not url_for: this page must render even when an untrusted Host header stopped routing. #}
+  <link rel="stylesheet" href="{{ request.script_root }}/static/workspace.css">
+</head>
+<body>
+<header class="masthead">
+  <a href="{{ request.script_root }}/" class="brand"><span aria-hidden="true">R</span> Returns Review</a>
+</header>
+<main class="error-page">
+  <section class="panel">
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ message }}</p>
+    <p><a href="{{ request.script_root }}/">Back to the review queue</a></p>
+  </section>
+</main>
+</body>
+</html>

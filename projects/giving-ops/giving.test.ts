@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { DAY, DEMO_START, GivingStore, nextMonthly } from './giving.ts'
 import { createApp } from './server.ts'
 
@@ -101,5 +104,65 @@ test('serves the dashboard and state transitions over the normal HTTP routes', a
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
     store.close()
+  }
+})
+
+test('answers health checks and sends security headers on every response', async () => {
+  const store = new GivingStore(':memory:')
+  const servers = [createApp(store, { production: false }), createApp(store, { production: true })]
+  try {
+    const [plain, production] = await Promise.all(servers.map(async server => {
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    }))
+    const health = await fetch(`${plain}/healthz`)
+    assert.equal(health.status, 200)
+    assert.deepEqual(await health.json(), { status: 'ok' })
+    for (const path of ['/', '/api/state', '/missing']) {
+      const response = await fetch(plain + path)
+      for (const header of ['content-security-policy', 'x-frame-options', 'x-content-type-options',
+        'referrer-policy', 'permissions-policy', 'cross-origin-opener-policy']) {
+        assert.ok(response.headers.get(header), `${header} on ${path}`)
+      }
+      assert.equal(response.headers.get('strict-transport-security'), null)
+    }
+    assert.ok((await fetch(`${production}/healthz`)).headers.get('strict-transport-security'))
+  } finally {
+    await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))))
+    store.close()
+  }
+})
+
+test('runs from environment settings and exits cleanly on SIGTERM', { skip: process.platform === 'win32' }, async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'giving-ops-server-'))
+  const database = join(directory, 'data', 'giving.sqlite')
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.ts'], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env: { ...process.env, GIVING_HOST: '127.0.0.1', GIVING_PORT: '0', GIVING_DB: database, APP_ENV: 'production' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  try {
+    const base = await new Promise<string>((resolve, reject) => {
+      let output = ''
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data', (chunk: string) => {
+        output += chunk
+        const match = /running at (http:\/\/\S+)/.exec(output)
+        if (match) resolve(match[1])
+      })
+      child.once('exit', code => reject(new Error(`The server exited early with code ${code}.`)))
+    })
+    const health = await fetch(`${base}/healthz`)
+    assert.deepEqual(await health.json(), { status: 'ok' })
+    assert.ok(health.headers.get('strict-transport-security'))
+    assert.ok(existsSync(database))
+    const exited = once(child, 'exit')
+    child.kill('SIGTERM')
+    const [code] = await exited
+    assert.equal(code, 0)
+  } finally {
+    child.kill()
+    rmSync(directory, { recursive: true, force: true })
   }
 })

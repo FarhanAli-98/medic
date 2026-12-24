@@ -2,7 +2,7 @@
 
 I build mobile apps, web tools, and backend services. My commercial work spans more than four years and includes investment wallets, payment and banking integrations, recurring donations, delivery workflows, and app releases.
 
-[Live portfolio](https://farhanali-98.github.io/portfolio/) · [Email](mailto:farhanalidev1@gmail.com) · [LinkedIn](https://www.linkedin.com/in/farhan-ali-64a254209/)
+[Live portfolio](https://farhanali-98.github.io/portfolio/) · [Email](mailto:farhanalidev1@gmail.com) · [LinkedIn](https://www.linkedin.com/in/farhan-a-64a254209/)
 
 [Applied machine learning](#applied-machine-learning) · [Mobile apps](#published-mobile-apps) · [Live projects](#live-projects) · [Runnable projects](#runnable-projects) · [Production work](#selected-production-work) · [Interface concepts](#interface-concepts) · [AI systems](#ai-systems) · [Machine learning](#machine-learning) · [Data science](#data-science)
 
@@ -50,6 +50,8 @@ Five runnable projects with model artifacts, reproducible evaluation, and a shar
 
 Each project has setup instructions, sample data, and verification steps.
 
+[Open in GitHub Codespaces](https://codespaces.new/FarhanAli-98/medic?quickstart=1) to run them in the browser without a local setup. The [start commands](#run-in-github-codespaces) are below.
+
 | Project | Stack | What to try |
 | --- | --- | --- |
 | [**Visual Inspection for Returns**](projects/visual-inspection/) | Python, Flask, SQLite, optional OpenAI vision | Inspect the sample parcel, upload photos, and record a reviewer decision. |
@@ -60,6 +62,21 @@ Each project has setup instructions, sample data, and verification steps.
 | [**Harborline Help Desk**](projects/support-assistant/) | Python, BM25, extractive question answering | Ask a product question, check the cited documentation, and see how the assistant handles an unsupported question. |
 
 The prototypes in this section use fictional sample data. The production case studies describe my contributions to the original products.
+
+## Run in GitHub Codespaces
+
+The codespace installs Python 3.12, Node.js 24, and each project's dependencies. Open a terminal at the repository root and start an app. Codespaces forwards its port and labels it in the **Ports** panel.
+
+| App | Port | Start command |
+| --- | --- | --- |
+| [Applied ML suite](projects/applied-ml/) | 8000 | `cd projects/applied-ml && .venv/bin/python -m ml_suite` |
+| [Dispatch Desk](projects/dispatch-ops/) | 8001 | `cd projects/dispatch-ops && python3 app.py` |
+| [Visual Inspection for Returns](projects/visual-inspection/) | 8002 | `cd projects/visual-inspection && .venv/bin/python -m returns_review` |
+| [Harborline Help Desk](projects/support-assistant/) | 8006 | `cd projects/support-assistant && python3 app.py` |
+| [Grant Desk](projects/grant-cms/) | 3030 | `cd projects/grant-cms && npm start` |
+| [Giving Ops](projects/giving-ops/) | 4317 | `cd projects/giving-ops && npm start` |
+
+Each app has its own port, so all six can run at once. Dispatch Desk and the returns workspace moved off 8000 for this. The codespace sets `APP_TRUSTED_HOSTS` so the returns workspace accepts its forwarded `*.app.github.dev` address. The labs run from their folders in the same way, for example `cd projects/delivery-eta && .venv/bin/python eta.py`.
 
 ## Project previews
 

@@ -1,6 +1,7 @@
 """HTTP routes for a local, human-reviewed returns workspace."""
 
 import hmac
+import logging
 import secrets
 from io import BytesIO
 from uuid import uuid4
@@ -9,6 +10,8 @@ from flask import (
     Flask, abort, flash, redirect, render_template, request,
     send_file, session, url_for,
 )
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import Settings
 from .images import MAX_UPLOAD, InvalidPhoto, normalize_photo
@@ -16,17 +19,26 @@ from .models import InspectionReport, OUTCOMES, VIEWS
 from .store import ReviewStore
 from .vision import OpenAIVision, VisionUnavailable
 
+log = logging.getLogger(__name__)
+
 
 def create_app(settings: Settings | None = None, *, vision: OpenAIVision | None = None) -> Flask:
     settings = settings or Settings.from_environment()
+    if settings.production and not settings.secret_key:
+        raise RuntimeError("APP_SECRET_KEY must be set when APP_ENV=production. Every worker needs the same key.")
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=settings.secret_key or secrets.token_hex(32),
         MAX_CONTENT_LENGTH=3 * MAX_UPLOAD + 128 * 1024,
         MAX_FORM_PARTS=12,
         SESSION_COOKIE_SAMESITE="Strict",
-        TRUSTED_HOSTS=["127.0.0.1", "localhost", "[::1]"],
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SECURE=settings.production,
+        TRUSTED_HOSTS=None if settings.trusted_hosts is None else list(settings.trusted_hosts),
     )
+    if settings.trusted_proxies:
+        proxies = settings.trusted_proxies
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies, x_host=proxies)
 
     store = ReviewStore(settings.database)
     store.initialize()
@@ -55,15 +67,39 @@ def create_app(settings: Settings | None = None, *, vision: OpenAIVision | None 
 
     @app.after_request
     def protect_evidence(response):
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        headers = response.headers
+        headers["Cache-Control"] = "no-store"
+        headers["X-Content-Type-Options"] = "nosniff"
+        headers["Referrer-Policy"] = "no-referrer"
+        # The evidence box is positioned with a style attribute, so only inline attributes are allowed.
+        headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; "
+            "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        headers["X-Frame-Options"] = "DENY"
+        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        if settings.production:
+            headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
 
     @app.errorhandler(413)
     def too_large(_error):
         flash("Upload up to three photos, each no larger than 5 MB.", "error")
         return render_queue(), 413
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        return render_template("error.html", title=error.name, message=error.description), error.code
+
+    @app.errorhandler(Exception)
+    def server_error(_error):
+        log.exception("Unhandled error on %s %s", request.method, request.path)
+        return render_template("error.html", title="Something went wrong",
+                               message="The workspace could not complete that request. Try again shortly."), 500
+
+    @app.get("/healthz")
+    def health():
+        return {"status": "ok"}
 
     def render_queue(case=None, views=(), report=None, selected=None):
         if "csrf" not in session:

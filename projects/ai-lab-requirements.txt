@@ -1,2 +1,4 @@
+# Compatible ranges for delivery-eta, inventory-forecast and nearby-offers.
+# Each lab's requirements.txt pins the versions that CI tests.
 numpy>=1.26,<3
 scikit-learn>=1.4,<2

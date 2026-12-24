@@ -70,6 +70,18 @@ def detect(image, model=DEFAULT_MODEL, threshold=0.25):
     return decode(raw[0], threshold)
 
 
+def validate_report(report):
+    """Check the fields the app reads from traffic.json before serving it."""
+    try:
+        threshold = float(report["threshold"])
+        precision, recall = float(report["test"]["precision"]), float(report["test"]["recall"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"Traffic report is missing or has a malformed field: {exc}") from None
+    if not (0 < threshold < 1 and 0 <= precision <= 1 and 0 <= recall <= 1):
+        raise ValueError("Traffic report threshold and metrics must be between 0 and 1.")
+    return report
+
+
 def load_archive(archive):
     """Read annotated scenes directly from the official archive without unpacking PPMs."""
     import io

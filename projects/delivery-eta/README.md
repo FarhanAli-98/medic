@@ -10,8 +10,10 @@ Fourteen deliveries from the holdout show how the arrival window varies by route
 
 ## Run locally
 
+From this directory with Python 3.11 or 3.12:
+
 ```sh
-python -m pip install -r ../ai-lab-requirements.txt
+python -m pip install -r requirements.txt
 python eta.py
 python -m unittest discover -v
 ```

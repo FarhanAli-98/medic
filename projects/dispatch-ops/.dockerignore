@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+**/__pycache__
+*.sqlite3
+*.sqlite3-*
+test_dispatch.py
+Dockerfile
+.dockerignore

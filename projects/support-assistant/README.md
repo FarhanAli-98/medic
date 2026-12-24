@@ -14,6 +14,28 @@ python3 app.py
 
 Open `http://127.0.0.1:8006/`. To change the local port, run `python3 app.py --port 8016`. The process listens on loopback.
 
+## Run with Docker
+
+```sh
+docker build -t harborline-help-desk .
+docker run -p 8006:8006 harborline-help-desk
+```
+
+The container runs as an unprivileged user and needs no volume, because the server keeps no state. `docker stop` finishes open requests and exits cleanly.
+
+## Production settings
+
+Each option can also be set with an environment variable. Command-line options take precedence.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_ENV` | `development`, `production` in the image | `production` sends HSTS |
+| `APP_HOST` | `127.0.0.1`, `0.0.0.0` in the image | Listen address, as `--host` |
+| `APP_PORT` | `8006` | Listen port, as `--port` |
+| `APP_LOG_LEVEL` | `INFO` | Level for error logs |
+
+`GET /healthz` returns `{"status": "ok"}` for container and load balancer checks. Every response carries security headers, and an unexpected error returns a plain 500 page while the traceback goes to the server log. The app needs no secret, because it has no sessions or stored data.
+
 ## Try it
 
 | Question | Expected result |
@@ -37,4 +59,4 @@ This demo uses deterministic term-based retrieval. Rewordings outside the indexe
 python3 -m unittest -v
 ```
 
-The tests verify exact source passages, unknown and ambiguous requests, input boundaries, and the browser form’s citation links and escaped output.
+The tests verify exact source passages, unknown and ambiguous requests, input boundaries, and the browser form’s citation links and escaped output. They also check the health endpoint, security headers, error handling, and that the server process stops cleanly on SIGTERM.
